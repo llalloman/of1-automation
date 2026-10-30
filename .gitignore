@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+whatsapp-gateway/session/*
+!whatsapp-gateway/session/.gitkeep
+*.log
+.npm-cache/
+backups/*
+!backups/.gitkeep

@@ -1,0 +1,18 @@
+{
+  "name": "facturaof1-whatsapp-gateway",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node -e \"process.env.WHATSAPP_GATEWAY_SKIP_START='true'; import('./identity.test.js')\""
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "latest",
+    "axios": "^1.7.9",
+    "express": "^4.18.3",
+    "pino": "^9.6.0",
+    "qrcode-terminal": "^0.12.0",
+    "redis": "^4.7.0"
+  }
+}

@@ -1,0 +1,31 @@
+name: OF1 Automation CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  compose-and-gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: whatsapp-gateway/package-lock.json
+
+      - name: Validate Compose
+        run: docker compose --env-file .env.example -f docker-compose.yml config --quiet
+
+      - name: Install gateway dependencies
+        working-directory: whatsapp-gateway
+        run: npm ci --ignore-scripts
+
+      - name: Test gateway identity
+        working-directory: whatsapp-gateway
+        run: npm test

@@ -1,0 +1,123 @@
+services:
+  redis:
+    image: ${REDIS_IMAGE:-redis:7-alpine}
+    container_name: ${AUTOMATION_REDIS_CONTAINER:-of1-automation-redis}
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - automation_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - of1_automation_net
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: ${AUTOMATION_POSTGRES_CONTAINER:-of1-automation-postgres}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Define POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?Define POSTGRES_DB}
+      TZ: ${TZ:-America/Guayaquil}
+    volumes:
+      - automation_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - of1_automation_net
+
+  n8n:
+    image: ${N8N_IMAGE:?Define N8N_IMAGE with a pinned version}
+    container_name: ${N8N_CONTAINER_NAME:-of1-automation-n8n}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    environment:
+      TZ: ${TZ:-America/Guayaquil}
+      GENERIC_TIMEZONE: ${TZ:-America/Guayaquil}
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${POSTGRES_DB:?Define POSTGRES_DB}
+      DB_POSTGRESDB_USER: ${POSTGRES_USER:?Define POSTGRES_USER}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
+      N8N_HOST: ${N8N_HOST:?Define public n8n host}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-https}
+      N8N_EDITOR_BASE_URL: ${N8N_EDITOR_BASE_URL:?Define public n8n URL}
+      WEBHOOK_URL: ${N8N_WEBHOOK_URL:?Define public n8n webhook URL}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Define a persistent encryption key}
+      N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-true}
+      N8N_DIAGNOSTICS_ENABLED: ${N8N_DIAGNOSTICS_ENABLED:-false}
+      N8N_PERSONALIZATION_ENABLED: ${N8N_PERSONALIZATION_ENABLED:-false}
+      N8N_RUNNERS_ENABLED: ${N8N_RUNNERS_ENABLED:-true}
+      EXECUTIONS_DATA_PRUNE: ${EXECUTIONS_DATA_PRUNE:-true}
+      EXECUTIONS_DATA_MAX_AGE: ${EXECUTIONS_DATA_MAX_AGE:-168}
+      FACTURAOF1_API_URL: ${FACTURAOF1_API_URL:?Define FacturaOF1 API URL}
+      FACTURAOF1_API_TOKEN: ${FACTURAOF1_API_TOKEN:?Define FacturaOF1 API token}
+      AUTOMATION_API_TOKEN: ${AUTOMATION_API_TOKEN:?Define automation API token}
+      FACTURAOF1_SIGNATURE_FORM_URL: ${FACTURAOF1_SIGNATURE_FORM_URL:?Define signature form URL}
+      AI_PROVIDER: ${AI_PROVIDER:-deepseek}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_INTERNAL_TO: ${MAIL_INTERNAL_TO:-}
+      MAIL_INFO_TO: ${MAIL_INFO_TO:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - automation_n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/opt/of1/workflows:ro
+    networks:
+      - of1_automation_net
+
+  whatsapp-gateway:
+    build:
+      context: ./whatsapp-gateway
+      dockerfile: Dockerfile
+    container_name: ${WHATSAPP_GATEWAY_CONTAINER_NAME:-of1-automation-whatsapp}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WHATSAPP_GATEWAY_PORT:-8081}:8081"
+    environment:
+      WHATSAPP_GATEWAY_PORT: 8081
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/whatsapp-inbound
+      FACTURAOF1_API_URL: ${FACTURAOF1_API_URL:?Define FacturaOF1 API URL}
+      AUTOMATION_API_TOKEN: ${AUTOMATION_API_TOKEN:?Define automation API token}
+      WHATSAPP_GATEWAY_TOKEN: ${WHATSAPP_GATEWAY_TOKEN:?Define gateway token}
+      REDIS_URL: redis://redis:6379/0
+      TZ: ${TZ:-America/Guayaquil}
+    volumes:
+      - whatsapp_session:/app/session
+    depends_on:
+      n8n:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - of1_automation_net
+
+volumes:
+  automation_redis_data:
+  automation_postgres_data:
+  automation_n8n_data:
+  whatsapp_session:
+
+networks:
+  of1_automation_net:
+    name: ${AUTOMATION_NETWORK:-of1_automation_net}
+    driver: bridge
