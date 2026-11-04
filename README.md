@@ -21,15 +21,18 @@ mensajes automáticos de mensajes escritos por un asesor.
 ## Inicio local
 
 ```powershell
-Copy-Item .env.example .env
-# Ajustar .env para el entorno local
-docker compose config
-docker compose up -d --build
+# Desde of1-automation/, con las variables de Automation en el .env principal:
+docker compose --env-file ..\.env config --quiet
+docker compose --env-file ..\.env up -d --build
+docker compose --env-file ..\.env ps
 ```
 
 El gateway queda limitado a `127.0.0.1`. En producción n8n debe publicarse
 únicamente mediante un reverse proxy con HTTPS. La sesión QR se conserva en el
 volumen `whatsapp_session`.
+Si el volumen n8n ya existe, `N8N_ENCRYPTION_KEY` debe conservar su valor
+original para mantener el acceso a las credenciales guardadas. El gateway
+reporta `ready:false` hasta vincular la sesión WhatsApp por QR.
 
 ## Producción
 
